@@ -1,0 +1,13 @@
+{
+  "name": "hld-gym",
+  "private": true,
+  "workspaces": ["apps/web", "packages/schemas"],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=apps/web",
+    "lint:web": "npm run lint --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspace=apps/web"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

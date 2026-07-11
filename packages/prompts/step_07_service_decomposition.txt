@@ -1,0 +1,18 @@
+Step 7: Service Decomposition
+
+Problem statement:
+{problem_statement}
+
+Candidate's service breakdown:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Defines clear service boundaries aligned with business domains
+2. Assigns a single clear responsibility to each service
+3. Identifies service-to-service communication patterns (sync vs async)
+4. Minimises coupling between services
+5. Recognises which services will be bottlenecks and how to scale them
+6. Avoids splitting too fine-grained (nano-services) or too coarse

@@ -1,0 +1,18 @@
+Step 3: Non-Functional Requirements
+
+Problem statement:
+{problem_statement}
+
+Candidate's non-functional requirements:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate addresses:
+1. Scalability targets (users, QPS, data growth)
+2. Latency requirements (p50/p99 for critical paths)
+3. Availability and durability (SLAs, data loss tolerance)
+4. Consistency model (strong vs eventual) with justification
+5. Security and compliance considerations
+6. Maintainability and operational concerns

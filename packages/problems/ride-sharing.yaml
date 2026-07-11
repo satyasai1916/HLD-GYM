@@ -1,0 +1,191 @@
+id: ride-sharing
+title: Design a Ride Sharing Platform
+difficulty: medium
+tags: [geospatial, real-time, matching, payments, distributed-systems, maps]
+statement: |
+  Design a ride-sharing platform like Uber or Lyft.
+  Riders request rides, the system matches them to nearby available drivers,
+  tracks the ride in real time, and processes payment on completion.
+  Support surge pricing during high demand.
+  Scale: 5M rides/day, 3M active drivers, 50M riders globally.
+
+expected_topics:
+  step_1:
+    - ride types (economy, premium, pool/shared)
+    - matching algorithm (nearest driver vs best ETA?)
+    - surge pricing: how triggered and how calculated?
+    - cancellation policy (driver and rider)
+    - driver and rider rating system
+    - safety features (share trip, emergency button)
+  step_2:
+    - rider requests ride with pickup/dropoff
+    - system matches to nearest available driver
+    - driver accepts or rejects (auto-accept option)
+    - real-time location tracking during ride
+    - fare calculation and payment on completion
+    - rating after ride
+  step_3:
+    - matching latency < 5 seconds (rider shouldn't wait)
+    - location update frequency: every 5 seconds from driver app
+    - strong consistency for ride state (can't be assigned to two drivers)
+    - payment reliability: no lost transactions
+    - 99.99% availability for core ride flow
+    - 5M rides/day peak ~300 rides/sec
+  step_4:
+    - "5M rides/day → ~58 rides/sec average, ~300 rides/sec peak"
+    - "3M active drivers * location update every 5s = 600K location writes/sec"
+    - "storage: 5M rides/day * 365 * 2KB = ~3.6TB/year for ride data"
+    - "geospatial index: 3M driver locations, updated every 5s"
+  step_5:
+    - Rider (id, name, email, phone, rating, payment_method)
+    - Driver (id, name, vehicle, license, rating, status: available/on_trip/offline)
+    - DriverLocation (driver_id, lat, lng, updated_at)
+    - Ride (id, rider_id, driver_id, status, pickup, dropoff, fare, requested_at, completed_at)
+    - RideLocation (ride_id, lat, lng, timestamp) — breadcrumb trail
+    - Payment (id, ride_id, amount, surge_multiplier, status)
+  step_6:
+    - Rider App / Driver App → API Gateway
+    - Location Service (receives driver GPS pings, stores in geospatial index)
+    - Matching Service (finds nearest drivers, dispatches)
+    - Ride Service (manages ride state machine)
+    - Pricing Service (fare calculation, surge multiplier)
+    - Payment Service (charge on completion)
+    - Notification Service (push to driver/rider)
+  step_7:
+    - Location Service (high-write, geospatial, in-memory)
+    - Matching Service (reads location, writes ride assignment)
+    - Ride Service (ride state machine: requested → matched → in_progress → completed)
+    - Pricing / Surge Service (demand/supply ratio per geo cell)
+    - Trip Tracking Service (broadcasts live location to rider)
+    - Payment Service (post-ride charge)
+  step_8:
+    - "POST /rides {pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, ride_type} → {ride_id, eta, fare_estimate}"
+    - "POST /rides/{id}/accept (driver) → 200"
+    - "GET /rides/{id}/location → SSE stream of {lat, lng}"
+    - "POST /rides/{id}/complete (driver) → {fare, surge_multiplier}"
+    - "WebSocket: driver sends location update every 5s"
+    - "event: ride.matched {ride_id, driver_id, eta}"
+  step_9:
+    - Redis Geospatial (GEOADD/GEORADIUS) for live driver locations (TTL per driver)
+    - PostgreSQL for rides, users, payments (relational, ACID)
+    - Cassandra or TimescaleDB for ride breadcrumb trail (time-series, append-only)
+    - Redis pub/sub for broadcasting live location to rider app (SSE gateway)
+  step_10:
+    - "driver app → WebSocket → Location Service → Redis GEOADD(driver_id, lat, lng) with TTL"
+    - "rider requests ride → Matching Service → GEORADIUS to find drivers within 2km"
+    - "rank by ETA (not just distance) → send dispatch notification to top 3 drivers"
+    - "first driver to accept → update Ride status=matched (atomic CAS to prevent double dispatch)"
+    - "during ride: driver location → Redis pub/sub → SSE gateway → rider app"
+    - "on complete: Pricing Service calculates fare → Payment Service charges rider"
+  step_11:
+    - rider's recent trips cached for quick display
+    - ETA estimates cached per geo region (updated every 30s from traffic data)
+    - surge multiplier cached per H3 cell (recalculated every minute)
+    - driver availability count per zone cached for surge calculation
+  step_12:
+    - double dispatch prevention: optimistic lock (CAS) on Driver.status when assigning
+    - driver goes offline mid-ride: keep ride open, alert rider, reroute if needed
+    - payment failure: ride data retained, retry payment, block driver/rider if chronic
+    - location service failure: fall back to polling if WebSocket unavailable
+  step_13:
+    - rider and driver identity verification (phone, license plate)
+    - trip sharing: rider can share live location with trusted contact
+    - payment: tokenised card via payment gateway, no raw card data stored
+    - driver background check data: restricted access, compliance with local laws
+    - location history: retained for safety/legal but access restricted
+  step_14:
+    - metrics: match_rate (rides matched / rides requested), match_latency_p99, surge_multiplier_distribution
+    - alert: match_latency_p99 > 5s (insufficient drivers), payment_failure_rate spike
+    - dashboard: active rides map, driver density heatmap by city
+    - driver GPS accuracy monitoring (bad GPS → poor matching)
+  step_15:
+    - nearest vs best ETA matching: nearest is fast, ETA is better UX but requires routing API call
+    - dispatch to 1 driver vs broadcast to N: single dispatch is fair, broadcast gets faster accept but wastes driver time
+    - surge pricing: simple multiplier vs ML-based demand prediction
+    - H3 vs S2 vs geohash for geo indexing: H3 has uniform cell areas, better for surge zones
+    - ride pooling adds significant complexity (multi-stop routing) — defer to v2
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about matching algorithm (nearest vs ETA)
+      - asks about surge pricing triggers
+      - asks about cancellation/no-show policy
+    passing_threshold: 6.0
+  step_4:
+    weight: 0.05
+    key_signals:
+      - derives location update writes/sec (600K/sec)
+      - recognises geospatial index update rate as the scaling challenge
+    passing_threshold: 6.0
+  step_6:
+    weight: 0.10
+    key_signals:
+      - Location Service separate from Ride Service
+      - Matching Service as distinct component
+      - Pricing/Surge Service separate
+      - real-time location broadcast to rider
+    passing_threshold: 7.0
+  step_9:
+    weight: 0.07
+    key_signals:
+      - Redis Geospatial for live driver locations with TTL
+      - PostgreSQL for ride/payment state
+      - time-series store for breadcrumb trail
+    passing_threshold: 7.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - GEORADIUS or equivalent for nearest driver lookup
+      - atomic CAS to prevent double dispatch
+      - SSE/WebSocket for live tracking
+    passing_threshold: 7.0
+  step_15:
+    weight: 0.07
+    key_signals:
+      - nearest vs ETA matching tradeoff articulated
+      - dispatch strategy tradeoff
+      - surge pricing complexity tradeoff
+    passing_threshold: 7.0
+
+hidden_interviewer_notes: |
+  This is a rich problem. The two hardest parts are:
+  1. The geospatial matching at scale (600K location writes/sec)
+  2. Preventing double-dispatch (two riders assigned to the same driver)
+
+  Common failures:
+  - Using a relational DB for live driver locations (too slow at 600K writes/sec)
+  - Not handling driver rejection/timeout (what happens if driver doesn't respond in 10s?)
+  - Not addressing the double-dispatch race condition
+  - Forgetting surge pricing as a component
+  - Using polling instead of WebSocket/SSE for live tracking
+
+  Senior+ signals:
+  - H3 or S2 geospatial indexing for zone-based surge calculation
+  - ETA-based matching (requires routing service integration)
+  - Demand/supply forecasting for proactive driver positioning
+
+reference_solution:
+  architecture_diagram: |
+    graph TB
+      RiderApp-->GW[API Gateway]
+      DriverApp-->GW
+      GW-->LS[Location Service]
+      GW-->MS[Matching Service]
+      GW-->RS[Ride Service]
+      GW-->TT[Trip Tracker]
+      LS-->RG[(Redis Geo)]
+      MS-->RG
+      MS-->RS
+      RS-->DB[(PostgreSQL)]
+      TT-->RP[Redis Pub/Sub]
+      RP-->RiderApp
+      RS-->PS[Payment Service]
+      PS-->PG[Payment Gateway]
+  key_design_choices:
+    - Redis GEOADD + GEORADIUS for O(N+log M) nearest-driver lookup
+    - Driver.status CAS (compare-and-swap) prevents double dispatch atomically
+    - SSE over WebSocket for rider tracking (server-push, simpler client)
+    - H3 hexagonal grid for surge zones (uniform area, no boundary artifacts)
+    - TTL on driver location entries — driver appears unavailable if GPS stops sending

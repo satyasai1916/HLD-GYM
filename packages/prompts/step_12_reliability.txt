@@ -1,0 +1,19 @@
+Step 12: Reliability
+
+Problem statement:
+{problem_statement}
+
+Candidate's reliability design:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Identifies single points of failure and eliminates or mitigates them
+2. Implements graceful degradation (what works when part of the system is down)
+3. Designs circuit breakers for dependent service calls
+4. Addresses database replication and failover
+5. Defines retry policies with exponential backoff and jitter
+6. Plans for multi-region or multi-zone redundancy
+7. Distinguishes between availability and durability requirements

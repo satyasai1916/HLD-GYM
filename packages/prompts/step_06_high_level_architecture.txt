@@ -1,0 +1,18 @@
+Step 6: High-Level Architecture
+
+Problem statement:
+{problem_statement}
+
+Candidate's high-level architecture:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Separates concerns into distinct layers (client, API, services, data)
+2. Chooses an appropriate architectural style (microservices, event-driven, etc.)
+3. Keeps the design as simple as the requirements allow
+4. Identifies the critical path for the most common request
+5. Shows awareness of where bottlenecks will form at scale
+6. If a Mermaid diagram is included, check it shows all major components and data flows

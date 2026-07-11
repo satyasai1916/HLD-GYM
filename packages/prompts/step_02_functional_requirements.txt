@@ -1,0 +1,17 @@
+Step 2: Functional Requirements
+
+Problem statement:
+{problem_statement}
+
+Candidate's functional requirements:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Identifies all core user-facing features
+2. Prioritises must-have vs nice-to-have features
+3. Captures complete business flows end-to-end
+4. Avoids scope creep while not under-scoping
+5. Uses clear, testable requirement statements

@@ -1,0 +1,171 @@
+id: parking-lot
+title: Design a Parking Lot System
+difficulty: easy
+tags: [object-oriented, state-management, databases, real-time, booking]
+statement: |
+  Design a smart parking lot management system.
+  The system manages multiple parking lots, each with different spot types
+  (compact, regular, large, EV charging, accessible).
+  Drivers can search for available spots near their location, reserve a spot,
+  and pay on exit. The system must handle concurrent bookings without double-booking.
+  Scale: 10,000 parking lots, 5M transactions/day.
+
+expected_topics:
+  step_1:
+    - spot types (compact, regular, large, EV, handicapped)
+    - reservation vs walk-in (no reservation)
+    - payment methods and pricing (flat rate vs hourly vs dynamic)
+    - real-time availability vs eventual consistency acceptable?
+    - multi-lot: can users search across nearby lots?
+  step_2:
+    - search available spots by location, type, time window
+    - reserve a spot (with expiry if not arrived)
+    - check in (entry) and check out (exit)
+    - calculate and process payment
+    - lot operator: add/update lots and spots
+  step_3:
+    - no double-booking: strong consistency for spot reservation
+    - availability search can be eventually consistent (slight staleness OK)
+    - reservation held for 15 minutes if driver doesn't arrive
+    - payment must be reliable (no lost transactions)
+    - 99.9% availability
+  step_4:
+    - "5M transactions/day → ~58 TPS average, ~300 TPS peak"
+    - "10K lots * avg 500 spots = 5M total spots"
+    - "reservation hold = 15 min → at peak: 300 TPS * 900s = 270K active reservations"
+    - storage: 5M spots * 200 bytes + 5M transactions/day * 365 = manageable on PostgreSQL
+  step_5:
+    - ParkingLot (id, name, location, address, total_spots)
+    - ParkingSpot (id, lot_id, type, floor, number, status: available/reserved/occupied)
+    - Reservation (id, spot_id, user_id, vehicle_id, reserved_at, expires_at, status)
+    - ParkingSession (id, spot_id, vehicle_id, entry_time, exit_time, amount_charged)
+    - Vehicle (id, user_id, license_plate, type)
+    - Payment (id, session_id, amount, method, status)
+  step_6:
+    - client → API Gateway → Search Service (find available spots)
+    - Reservation Service (claim spot, handle concurrency)
+    - Entry/Exit Service (barrier control, session management)
+    - Payment Service (calculate fare, process payment)
+    - PostgreSQL for spot state (strong consistency needed)
+  step_7:
+    - Search Service (geospatial queries, read-heavy, eventual consistency OK)
+    - Reservation Service (write-heavy, must be strongly consistent)
+    - Entry/Exit Service (integrates with physical barriers)
+    - Payment Service (fare calculation, payment processing)
+    - Notification Service (SMS/push for reservation expiry)
+  step_8:
+    - "GET /lots?lat=&lng=&radius=&type=&from=&to= → [{lot_id, available_count, distance}]"
+    - "POST /reservations {lot_id, spot_type, user_id, vehicle_id, from, to} → {reservation_id, spot_id, expires_at}"
+    - "POST /sessions/entry {reservation_id or vehicle_plate} → {session_id}"
+    - "POST /sessions/{id}/exit → {amount_due, payment_url}"
+    - "POST /payments {session_id, method} → {receipt}"
+  step_9:
+    - PostgreSQL for spots and reservations (ACID, row-level locking for no double-booking)
+    - Redis for real-time spot availability cache (fast search, TTL per lot)
+    - PostGIS extension for geospatial lot search
+    - Stripe/payment gateway for payment processing
+  step_10:
+    - "search: check Redis availability cache → return lot list with counts"
+    - "reserve: SELECT FOR UPDATE spot WHERE status=available AND type=X LIMIT 1 → UPDATE status=reserved → INSERT reservation"
+    - "entry: validate reservation not expired → UPDATE spot status=occupied → start session"
+    - "exit: calculate fare (exit_time - entry_time * rate) → process payment → UPDATE spot status=available → invalidate Redis cache"
+    - reservation expiry job: cron every minute, release expired reservations
+  step_11:
+    - Redis cache for lot-level availability counts (not individual spot state)
+    - invalidate cache on reservation, entry, exit events
+    - search reads from cache (stale by up to 30s OK)
+    - spot state writes always go to PostgreSQL first
+  step_12:
+    - double-booking prevention: SELECT FOR UPDATE on spot row (pessimistic locking)
+    - reservation expiry: background job + TTL in Redis
+    - payment failure: session stays open, retry payment; barrier doesn't open until paid
+    - DB replication: reads from replica for search, writes to primary
+  step_13:
+    - payment data: PCI-DSS compliance, tokenise card details via payment gateway
+    - vehicle plate in logs: consider privacy (GDPR)
+    - barrier control API must be on internal network only
+    - rate limit: prevent spot hoarding (max 1 active reservation per user)
+  step_14:
+    - metrics: reservation_success_rate, double_booking_count (should be 0), payment_failure_rate
+    - alert: expired_reservation_cleanup_lag > 5 minutes
+    - dashboard: real-time occupancy per lot, revenue per lot per day
+    - trace: full reservation-to-exit journey for debugging payment disputes
+  step_15:
+    - pessimistic locking vs optimistic locking: pessimistic is simpler and correct for spot reservation
+    - reservations vs walk-in only: reservations increase complexity but improve UX
+    - centralised vs lot-level DB: lot-level sharding by lot_id scales better but complicates cross-lot search
+    - dynamic pricing vs fixed: dynamic pricing increases revenue but requires demand forecasting
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about spot types
+      - asks about reservation vs walk-in
+      - asks about concurrency (double-booking concern)
+    passing_threshold: 6.0
+  step_5:
+    weight: 0.06
+    key_signals:
+      - Spot entity with status field
+      - Reservation entity with expiry
+      - Session entity separate from Reservation
+    passing_threshold: 7.0
+  step_6:
+    weight: 0.10
+    key_signals:
+      - separation of search (eventual) from reservation (consistent)
+      - physical barrier integration mentioned
+    passing_threshold: 6.0
+  step_9:
+    weight: 0.07
+    key_signals:
+      - PostgreSQL with row-level locking for reservations
+      - Redis for availability cache
+      - PostGIS or geospatial indexing for search
+    passing_threshold: 6.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - SELECT FOR UPDATE to prevent double-booking
+      - reservation expiry mechanism described
+      - cache invalidation on state changes
+    passing_threshold: 7.0
+  step_15:
+    weight: 0.07
+    key_signals:
+      - pessimistic vs optimistic locking tradeoff
+      - sharding strategy tradeoff
+    passing_threshold: 6.0
+
+hidden_interviewer_notes: |
+  This is an OOP-heavy problem at the junior level but a concurrency/distributed problem at senior level.
+  Common failures:
+  - Using optimistic locking (CAS) for spot reservation — correct but complex; pessimistic is simpler here
+  - Not handling reservation expiry (spots can get permanently reserved)
+  - Not separating search (eventual OK) from booking (must be consistent)
+  - Storing card details directly instead of using a payment gateway
+  - Not handling the walk-in case (driver arrives without reservation)
+
+  Senior signal: recognising that the availability count shown in search can be stale
+  (eventual consistency for search is fine and scales better).
+
+reference_solution:
+  architecture_diagram: |
+    graph TB
+      Client-->AG[API Gateway]
+      AG-->SS[Search Service]
+      AG-->RS[Reservation Service]
+      AG-->EX[Entry/Exit Service]
+      AG-->PS[Payment Service]
+      SS-->Redis[(Redis Cache)]
+      SS-->DB[(PostgreSQL+PostGIS)]
+      RS-->DB
+      EX-->DB
+      PS-->PG[Payment Gateway]
+      PS-->DB
+  key_design_choices:
+    - SELECT FOR UPDATE on spot row prevents double-booking without application-level locks
+    - availability count cached in Redis; exact spot state always in PostgreSQL
+    - reservation TTL enforced by background job (not application layer)
+    - payment gateway (Stripe) handles PCI compliance; never store raw card data

@@ -1,0 +1,18 @@
+Step 9: Database Selection
+
+Problem statement:
+{problem_statement}
+
+Candidate's database choices and rationale:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Matches database type to access patterns (relational, document, KV, time-series, graph)
+2. Justifies each database choice with concrete reasoning
+3. Addresses the data model for each chosen database
+4. Identifies which data needs strong consistency vs eventual consistency
+5. Considers sharding strategy for data that will outgrow a single node
+6. Discusses backup, replication, and durability requirements

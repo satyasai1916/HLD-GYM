@@ -1,0 +1,218 @@
+id: rate-limiter
+title: Design a Rate Limiter
+difficulty: easy
+tags: [rate-limiting, redis, distributed-systems, algorithms, api-gateway]
+statement: |
+  Design a distributed rate limiter that can be used as a middleware layer
+  across multiple API services.
+  The rate limiter should support per-user and per-IP limits, multiple time
+  windows (per second, per minute, per hour), and work correctly across
+  multiple application server instances.
+  It must add < 5ms latency to every request and handle 500K requests/sec.
+
+expected_topics:
+  step_1:
+    - granularity: per-user, per-IP, per-API-key, global
+    - time windows: per-second vs per-minute vs sliding vs fixed
+    - what happens when limit is exceeded: reject or queue?
+    - different limits for different API tiers (free vs paid)
+    - distributed: must work across multiple app servers
+  step_2:
+    - check if request is within rate limit
+    - increment counter for each request
+    - return remaining quota and reset time in response headers
+    - admin API to configure limits per client
+    - optional: queuing / throttling instead of hard reject
+  step_3:
+    - latency: < 5ms added to every request path
+    - accuracy: allow limit ± 0.1% (exact is not required)
+    - availability: rate limiter failure should fail open (not block all traffic)
+    - consistency: approximate consistency is acceptable across nodes
+    - 500K requests/sec at peak
+  step_4:
+    - "500K req/sec → 500K Redis ops/sec"
+    - each request = 1 Redis INCR + 1 EXPIRE = 2 round trips → need pipelining
+    - storage: 1M unique clients * 10 windows * 50 bytes = ~500 MB in Redis
+    - Redis cluster with sharding by client_id
+  step_5:
+    - RateLimit (client_id, window_key, count, window_start, expires_at)
+    - Client (id, tier, limits_config)
+    - RateLimitConfig (tier, window, max_requests)
+  step_6:
+    - API Gateway / middleware intercepts every request
+    - calls Rate Limit Service (thin, stateless)
+    - Rate Limit Service reads/writes to Redis cluster
+    - Redis is the single source of truth for counters
+  step_7:
+    - Rate Limit Service (stateless, horizontally scalable)
+    - Redis Cluster (counter storage, sharded by client_id)
+    - Config Service (stores per-client limit configs, low-traffic)
+    - optional: Local cache layer per app server for hot clients
+  step_8:
+    - "middleware: check(client_id, endpoint) → {allowed: bool, remaining: int, reset_at: ts}"
+    - "RateLimitHeaders: X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After"
+    - "admin: PUT /limits/{client_id} {window, max_requests}"
+  step_9:
+    - Redis for counters (sub-millisecond, atomic INCR/EXPIRE, TTL per window)
+    - PostgreSQL for client configuration (read rarely, low volume)
+    - No need for persistent counter storage — counters naturally expire
+  step_10:
+    - "request → middleware → extract client_id → hash to Redis shard"
+    - "Redis INCR counter_key, EXPIRE if new key → check count vs limit"
+    - "if exceeded: return 429 with Retry-After header"
+    - "if allowed: forward to upstream service"
+    - counter_key = "rl:{client_id}:{window_type}:{window_start_ts}"
+  step_11:
+    - local in-process cache per app server for limit config (TTL 60s)
+    - avoid Redis for EVERY request — use token bucket with local refill for burst
+    - Redis only for cross-node synchronisation of counters
+  step_12:
+    - Redis failure: fail open (allow all requests) with circuit breaker
+    - Redis replica for reads to reduce primary load
+    - multi-region: each region has its own Redis, limits are per-region
+    - graceful degradation: fall back to local memory counter if Redis unreachable
+  step_13:
+    - client_id extraction must be tamper-proof (signed JWT, not just IP)
+    - rate limit bypass attempt: IP rotation → use user-level limits, not just IP
+    - Redis AUTH + TLS for counter storage
+    - admin API must require elevated auth (not same as user API)
+  step_14:
+    - metrics: rate_limit_hit_ratio by client_id and endpoint
+    - alert: sudden spike in 429 responses (possible abuse or misconfiguration)
+    - dashboard: top throttled clients, p99 added latency from rate limiter
+    - trace: rate limit check must be part of distributed trace
+  step_15:
+    - fixed window vs sliding window: fixed is simpler but allows 2x burst at boundaries
+    - token bucket vs leaky bucket: token bucket allows bursts, leaky bucket is smooth
+    - exact vs approximate counting: exact requires distributed locking (slow), approximate is fine
+    - fail open vs fail closed: fail open preserves availability, fail closed is safer for abuse prevention
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about granularity (per-user vs per-IP vs per-endpoint)
+      - asks about time window type (fixed vs sliding)
+      - asks about behaviour on exceed (reject vs queue)
+      - asks about distributed requirement (multiple servers)
+    passing_threshold: 6.0
+  step_2:
+    weight: 0.06
+    key_signals:
+      - check and increment in single atomic operation
+      - return remaining quota headers
+      - different limit tiers
+    passing_threshold: 6.0
+  step_3:
+    weight: 0.06
+    key_signals:
+      - latency budget (< 5ms)
+      - fail-open on limiter failure
+      - approximate accuracy is acceptable
+    passing_threshold: 6.0
+  step_4:
+    weight: 0.05
+    key_signals:
+      - derives Redis ops/sec from request rate
+      - estimates memory for counters
+    passing_threshold: 5.0
+  step_5:
+    weight: 0.06
+    key_signals:
+      - counter entity with TTL
+      - config entity for per-client limits
+    passing_threshold: 5.0
+  step_6:
+    weight: 0.10
+    key_signals:
+      - middleware/gateway intercept pattern
+      - Redis as counter store
+      - stateless rate limit service
+    passing_threshold: 7.0
+  step_7:
+    weight: 0.09
+    key_signals:
+      - stateless Rate Limit Service
+      - Redis Cluster (sharded)
+      - Config Service separate
+    passing_threshold: 6.0
+  step_8:
+    weight: 0.08
+    key_signals:
+      - atomic check-and-increment
+      - standard rate limit response headers
+      - 429 with Retry-After
+    passing_threshold: 6.0
+  step_9:
+    weight: 0.07
+    key_signals:
+      - Redis for counters with TTL
+      - no need for persistent counter storage
+    passing_threshold: 6.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - counter key includes client_id and time window
+      - atomic INCR + EXPIRE pattern
+      - 429 path described
+    passing_threshold: 6.0
+  step_11:
+    weight: 0.06
+    key_signals:
+      - local cache for config
+      - token bucket for local burst handling
+    passing_threshold: 5.0
+  step_12:
+    weight: 0.07
+    key_signals:
+      - fail open on Redis failure
+      - circuit breaker
+    passing_threshold: 6.0
+  step_13:
+    weight: 0.06
+    key_signals:
+      - tamper-proof client identification
+      - IP rotation bypass consideration
+    passing_threshold: 5.0
+  step_14:
+    weight: 0.06
+    key_signals:
+      - rate limit hit ratio metric
+      - alert on 429 spike
+    passing_threshold: 5.0
+  step_15:
+    weight: 0.07
+    key_signals:
+      - fixed vs sliding window tradeoff
+      - token bucket vs leaky bucket
+      - fail open vs fail closed
+    passing_threshold: 6.0
+
+hidden_interviewer_notes: |
+  Common failures:
+  - Using a DB (PostgreSQL) for counters instead of Redis — too slow
+  - Not handling the distributed case (each server has its own counter)
+  - Fixed window boundary problem: allows 2x burst at the boundary (e.g. 100 reqs at 11:59:59 + 100 at 12:00:00)
+  - Not mentioning atomic operations — INCR is atomic in Redis, but GET+SET is a race condition
+  - Not specifying what happens when Redis goes down (fail open is the right answer for most APIs)
+  - Forgetting to set TTL on counter keys — memory leak
+
+  Strong signals:
+  - Sliding window log or sliding window counter algorithm
+  - Lua script or Redis pipeline for atomicity + performance
+  - Token bucket for smooth burst handling
+
+reference_solution:
+  architecture_diagram: |
+    graph LR
+      Client-->GW[API Gateway]
+      GW-->RLS[Rate Limit Service]
+      RLS-->RC[Redis Cluster]
+      GW-->US[Upstream Services]
+      RLS-.->CS[Config Service]
+      CS-->DB[(PostgreSQL)]
+  key_design_choices:
+    - sliding window counter = fixed window + fraction of previous window (good accuracy, O(1) space)
+    - Redis INCR + EXPIRE in a Lua script for atomicity without locking
+    - fail open on Redis unavailability to preserve service availability
+    - counter key = "rl:{client_id}:{endpoint}:{window_start_epoch}"

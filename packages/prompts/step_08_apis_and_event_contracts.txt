@@ -1,0 +1,19 @@
+Step 8: APIs and Event Contracts
+
+Problem statement:
+{problem_statement}
+
+Candidate's API and event definitions:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Uses correct HTTP methods and status codes for REST endpoints
+2. Designs clean, resource-oriented URL paths
+3. Defines request/response schemas for critical endpoints
+4. Addresses pagination for list endpoints
+5. Defines event schemas for async communication (topic, payload, version)
+6. Considers API versioning strategy
+7. Identifies which APIs need authentication/rate limiting

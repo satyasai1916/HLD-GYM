@@ -1,0 +1,19 @@
+Step 10: Data Flow
+
+Problem statement:
+{problem_statement}
+
+Candidate's data flow description:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Traces the request path step-by-step for the primary use case
+2. Identifies where data is written and read (write path vs read path)
+3. Addresses retry strategy for failed operations
+4. Designs for idempotency on critical operations
+5. Handles message ordering where it matters
+6. Addresses dead-letter queues for failed async messages
+7. Considers what happens when any component in the flow fails

@@ -1,0 +1,209 @@
+id: url-shortener
+title: Design a URL Shortener
+difficulty: easy
+tags: [hashing, databases, caching, read-heavy]
+statement: |
+  Design a URL shortening service like bit.ly or TinyURL.
+  The system should accept a long URL and return a short 7-character alias.
+  Users should be able to access the original URL via the alias.
+  The service must handle high read traffic (reads >> writes).
+
+expected_topics:
+  step_1:
+    - custom aliases
+    - expiry / TTL
+    - analytics tracking
+    - authentication (who can create links)
+  step_2:
+    - shorten URL → return short code
+    - redirect short code → original URL
+    - optional: custom alias, expiry, click analytics
+  step_3:
+    - availability over consistency (AP system)
+    - read latency < 10ms (redirect is user-facing)
+    - 100:1 read-write ratio
+    - short codes are unique and collision-free
+  step_4:
+    - 100M new URLs/day → ~1200 writes/sec
+    - 10B redirects/day → ~115K reads/sec
+    - storage: 500 bytes * 100M/day * 365 * 5 years ≈ 90 TB
+  step_5:
+    - ShortURL (code, original_url, created_at, expires_at, user_id)
+    - User (optional)
+    - Click (short_code, timestamp, referrer, user_agent) for analytics
+  step_6:
+    - clients → CDN → load balancer → redirect service → cache → DB
+    - separate write service (URL creation) from read service (redirect)
+  step_7:
+    - URL Creator Service (write path)
+    - Redirect Service (read path, extremely lightweight)
+    - Analytics Service (async, via message queue)
+  step_8:
+    - "POST /shorten {url, custom_alias?, ttl?} → {short_code, short_url}"
+    - "GET /{code} → 301/302 redirect"
+    - "event: url.clicked {code, timestamp, meta}"
+  step_9:
+    - primary store: PostgreSQL or DynamoDB (simple KV access pattern)
+    - cache: Redis (LRU, TTL matches URL expiry)
+    - analytics: Cassandra or ClickHouse (append-heavy, time-series)
+  step_10:
+    - write: validate → generate code (base62 hash) → check collision → store → return
+    - read: check Redis → if miss, check DB → 301 redirect → async log click
+  step_11:
+    - cache top 20% of URLs (Pareto) → covers 80% of reads
+    - TTL = min(url_expiry, 24h)
+    - cache-aside pattern
+    - thundering herd: use Redis lock on cache miss for popular URLs
+  step_12:
+    - DB replication (1 primary, 2 replicas) — reads from replica
+    - circuit breaker on DB calls
+    - rate limiting on creation endpoint (prevent abuse)
+    - graceful degradation: if DB down, return 503 not silent failure
+  step_13:
+    - input validation: reject non-HTTP URLs, length limit
+    - rate limiting per IP/user on creation
+    - scan URLs against phishing/malware list
+    - HTTPS only, HSTS header
+  step_14:
+    - metrics: redirect_latency_p99, cache_hit_ratio, error_rate
+    - logs: structured JSON, include short_code (not original URL)
+    - alerts: redirect_latency > 50ms, error_rate > 0.1%
+    - dashboards: QPS by service, cache effectiveness
+  step_15:
+    - 301 (permanent) vs 302 (temporary) redirect: 302 preserves analytics ability
+    - counter-based vs hash-based ID generation: hash avoids single-point-of-failure
+    - separate read/write services: operationally complex but scales independently
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about custom alias support
+      - asks about expiry / TTL
+      - asks about analytics requirements
+      - asks about expected scale (users, QPS)
+    passing_threshold: 6.0
+  step_2:
+    weight: 0.06
+    key_signals:
+      - POST endpoint to shorten URL
+      - GET endpoint to redirect
+      - identifies optional features without over-scoping
+    passing_threshold: 6.0
+  step_3:
+    weight: 0.06
+    key_signals:
+      - specifies latency target for redirects
+      - identifies high read-write ratio
+      - chooses availability over consistency
+    passing_threshold: 6.0
+  step_4:
+    weight: 0.05
+    key_signals:
+      - derives writes/sec from daily URL creation volume
+      - derives reads/sec from daily redirect volume
+      - estimates storage with growth projection
+    passing_threshold: 5.0
+  step_5:
+    weight: 0.06
+    key_signals:
+      - ShortURL entity with code + original_url
+      - expiry field
+      - Click/analytics entity (optional but good signal)
+    passing_threshold: 6.0
+  step_6:
+    weight: 0.10
+    key_signals:
+      - CDN or caching layer in front
+      - separate read and write paths
+      - cache between service and DB
+    passing_threshold: 6.0
+  step_7:
+    weight: 0.09
+    key_signals:
+      - separate redirect service (read) from creator service (write)
+      - analytics service decoupled via queue
+    passing_threshold: 6.0
+  step_8:
+    weight: 0.08
+    key_signals:
+      - correct HTTP methods (POST to create, GET to redirect)
+      - 301 vs 302 status code decision
+      - event schema for click tracking
+    passing_threshold: 6.0
+  step_9:
+    weight: 0.07
+    key_signals:
+      - Redis for caching with TTL
+      - primary DB choice with justification
+      - separate analytics store for time-series data
+    passing_threshold: 6.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - cache-aside read path described
+      - async click logging (not in critical redirect path)
+      - collision handling for short code generation
+    passing_threshold: 6.0
+  step_11:
+    weight: 0.06
+    key_signals:
+      - TTL aligned with URL expiry
+      - thundering herd protection for popular URLs
+      - cache sizing estimate
+    passing_threshold: 5.0
+  step_12:
+    weight: 0.07
+    key_signals:
+      - read replicas for DB
+      - circuit breaker on DB
+      - rate limiting on write endpoint
+    passing_threshold: 6.0
+  step_13:
+    weight: 0.06
+    key_signals:
+      - URL validation (reject non-HTTP)
+      - rate limiting per user/IP
+      - HTTPS enforcement
+    passing_threshold: 5.0
+  step_14:
+    weight: 0.06
+    key_signals:
+      - redirect_latency_p99 as primary metric
+      - cache hit ratio metric
+      - structured logging with short_code
+    passing_threshold: 5.0
+  step_15:
+    weight: 0.07
+    key_signals:
+      - 301 vs 302 tradeoff articulated
+      - hash vs counter ID generation tradeoff
+      - read/write service separation tradeoff
+    passing_threshold: 6.0
+
+hidden_interviewer_notes: |
+  Common failures:
+  - Using 301 redirect without understanding it breaks click tracking (browser caches 301)
+  - Not considering hash collisions in short code generation
+  - Choosing a single DB without read replicas despite 100:1 read ratio
+  - Forgetting URL expiry in the cache TTL logic
+  - Putting analytics in the critical redirect path (adds latency)
+
+reference_solution:
+  architecture_diagram: |
+    graph TB
+      Client-->CDN
+      CDN-->LB[Load Balancer]
+      LB-->RS[Redirect Service]
+      LB-->CS[Creator Service]
+      RS-->Cache[(Redis Cache)]
+      RS-->DB[(PostgreSQL)]
+      CS-->DB
+      RS-.->MQ[Kafka]
+      MQ-->AS[Analytics Service]
+      AS-->DW[(ClickHouse)]
+  key_design_choices:
+    - base62 encoding of auto-increment ID for short codes (no collision)
+    - cache-aside with TTL matching URL expiry
+    - async analytics via Kafka to keep redirect path under 10ms
+    - 302 redirect (not 301) to preserve click tracking capability

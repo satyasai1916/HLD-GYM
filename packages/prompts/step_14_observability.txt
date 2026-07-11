@@ -1,0 +1,19 @@
+Step 14: Observability
+
+Problem statement:
+{problem_statement}
+
+Candidate's observability design:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Defines meaningful metrics for the key operations (latency, throughput, error rate)
+2. Structures logs appropriately (structured JSON, correlation IDs, no PII)
+3. Designs distributed tracing across service boundaries
+4. Identifies which SLOs to alert on and appropriate thresholds
+5. Plans dashboards for both engineers and on-call responders
+6. Considers business-level metrics (not just infrastructure metrics)
+7. Addresses how to debug a production incident using these signals

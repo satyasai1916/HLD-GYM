@@ -1,0 +1,17 @@
+Step 1: Requirement Clarification
+
+Problem statement:
+{problem_statement}
+
+Candidate's clarifying questions and observations:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Asks about functional scope (what the system must do)
+2. Asks about scale and constraints (users, QPS, data volume)
+3. Asks about non-functional priorities (availability vs consistency, latency)
+4. Identifies ambiguities in the problem statement
+5. Avoids unnecessary assumptions — asks instead of guessing

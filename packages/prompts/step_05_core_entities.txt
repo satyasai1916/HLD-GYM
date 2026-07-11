@@ -1,0 +1,18 @@
+Step 5: Core Entities
+
+Problem statement:
+{problem_statement}
+
+Candidate's entity definitions:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Identifies all primary domain entities
+2. Defines key attributes for each entity
+3. Models relationships between entities correctly
+4. Identifies ownership and lifecycle of each entity
+5. Notes entities that require special handling (e.g., immutable events)
+6. Avoids over-engineering the data model at this stage

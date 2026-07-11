@@ -1,0 +1,159 @@
+id: whatsapp
+title: Design WhatsApp (Messaging System)
+difficulty: medium
+tags: [messaging, websockets, fan-out, storage, mobile, real-time]
+statement: |
+  Design a real-time messaging application like WhatsApp.
+  Support 1:1 and group messaging (up to 256 members).
+  Messages should be delivered reliably with delivery and read receipts.
+  Support offline delivery — messages are held until the recipient comes online.
+  Scale: 2 billion users, 100 billion messages per day.
+
+expected_topics:
+  step_1:
+    - message types (text, media, voice messages)
+    - group size limits
+    - message retention policy
+    - end-to-end encryption requirement
+    - online/offline behavior and offline queue depth
+  step_2:
+    - send and receive messages (1:1 and group)
+    - delivery receipts (sent, delivered, read)
+    - offline message queuing
+    - media attachments
+    - online presence indicator
+  step_3:
+    - eventual consistency for message delivery is acceptable
+    - ordering guaranteed within a conversation
+    - 99.99% durability — messages must never be lost
+    - delivery latency < 100ms when both parties are online
+    - support 200M concurrent connections at peak
+  step_4:
+    - "100B messages/day → ~1.15M messages/sec"
+    - "2B users, 10% active at peak → 200M concurrent WebSocket connections"
+    - "storage: 100B msgs * avg 100 bytes * 30 day retention = 300 TB/month"
+    - media storage: separate, much larger (CDN offloading)
+  step_5:
+    - User (id, phone, name, status, last_seen)
+    - Message (id, conversation_id, sender_id, content, type, timestamp, status)
+    - Conversation (id, type: 1:1 or group)
+    - GroupMember (group_id, user_id, joined_at)
+    - MessageStatus (message_id, user_id, status: delivered/read)
+  step_6:
+    - WebSocket gateway for persistent connections
+    - Chat service for message routing and storage
+    - Presence service for online/offline status
+    - Push notification service for offline delivery
+    - Media service (upload to S3, CDN for delivery)
+    - Message queue (Kafka) for reliable fan-out
+  step_7:
+    - Chat Service (message routing, storage)
+    - Presence Service (online/offline, WebSocket session registry)
+    - Push Notification Service (APNs, FCM for offline users)
+    - Media Service (upload, CDN, thumbnails)
+    - Group Service (membership, fan-out to members)
+  step_8:
+    - "WebSocket: send_message {conversation_id, content, type}"
+    - "WebSocket: message_delivered / message_read receipts"
+    - "REST: POST /media/upload → presigned S3 URL"
+    - "event: message.created {message_id, conversation_id, sender_id}"
+  step_9:
+    - "Cassandra for messages: append-heavy, time-ordered by conversation"
+    - "Redis for presence and WebSocket session → server mapping"
+    - "S3 + CDN for media files"
+    - "PostgreSQL for user and group metadata (relational, small volume)"
+  step_10:
+    - "1:1: sender → WebSocket → Chat Service → check presence → push via WS or push notification"
+    - "group: sender → Chat Service → Group Service (get members) → fan-out to each member"
+    - message persisted before delivery attempt (store-and-forward)
+    - receipt acknowledged back via WebSocket or polling
+  step_11:
+    - user's recent conversations in Redis (avoid DB hit for inbox load)
+    - group membership list cached in Redis
+    - media CDN caching (content-addressed, immutable)
+    - no caching of messages themselves — Cassandra is fast enough
+  step_12:
+    - Cassandra replication factor 3 for message durability
+    - WebSocket gateway is stateless (session state in Redis)
+    - Kafka for reliable fan-out with consumer group retry
+    - push notification as fallback when WebSocket disconnects
+  step_13:
+    - end-to-end encryption (client-side, server sees ciphertext only)
+    - TLS for all transport
+    - phone number verification for account creation
+    - rate limiting on message send (prevent spam)
+    - media scanning for known CSAM hashes (PhotoDNA)
+  step_14:
+    - message delivery latency p99 (WebSocket path)
+    - active WebSocket connection count per gateway
+    - Kafka consumer lag (fan-out pipeline health)
+    - push notification delivery rate
+    - Cassandra write latency
+  step_15:
+    - fan-out at write vs fan-out at read for group messages
+    - WebSocket vs long-polling for real-time delivery
+    - Cassandra vs relational DB for message storage
+    - store-and-forward vs direct delivery
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about group size limits
+      - asks about E2E encryption
+      - asks about offline message handling
+      - asks about media types
+    passing_threshold: 6.0
+  step_6:
+    weight: 0.10
+    key_signals:
+      - WebSocket for real-time delivery (not polling)
+      - message queue for reliability and decoupling
+      - separate media storage path (S3/CDN)
+      - offline message queue / store-and-forward
+    passing_threshold: 7.0
+  step_7:
+    weight: 0.09
+    key_signals:
+      - Chat Service separate from Presence Service
+      - Push Notification Service for offline delivery
+      - Media Service decoupled from message path
+    passing_threshold: 6.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - store-and-forward before delivery attempt
+      - fan-out strategy for group messages described
+      - delivery receipt flow described
+    passing_threshold: 6.0
+
+hidden_interviewer_notes: |
+  Common failures:
+  - Using HTTP polling instead of WebSockets for real-time delivery
+  - Not addressing offline delivery (what happens when recipient is offline?)
+  - Fan-out explosion in large groups (need to consider write vs read fan-out)
+  - Not mentioning E2E encryption even briefly
+  - Storing messages in a relational DB without sharding strategy (won't scale)
+  - Forgetting that WebSocket connections are stateful — gateways need session registry
+
+reference_solution:
+  architecture_diagram: |
+    graph TB
+      Phone-->WS[WebSocket Gateway]
+      WS-->CS[Chat Service]
+      CS-->MQ[Kafka]
+      CS-->PS[Presence Service]
+      CS-->DB[(Cassandra)]
+      MQ-->DS[Delivery Service]
+      DS-->WS
+      DS-->PNS[Push Notification Service]
+      CS-->MS[Media Service]
+      MS-->S3[(S3)]
+      MS-->CDN[CDN]
+      PS-->Cache[(Redis)]
+  key_design_choices:
+    - Cassandra for messages (append-heavy, partitioned by conversation_id)
+    - Redis for presence state and WS session → server mapping
+    - Kafka for reliable fan-out with at-least-once delivery guarantees
+    - store-and-forward: messages persisted before delivery attempt
+    - write fan-out for groups up to 256 (acceptable; read fan-out needed at Instagram scale)

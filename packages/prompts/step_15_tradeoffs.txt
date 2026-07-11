@@ -1,0 +1,22 @@
+Step 15: Tradeoffs
+
+Problem statement:
+{problem_statement}
+
+Candidate's tradeoff discussion:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+This is the most senior signal in the interview. Evaluate how well the candidate:
+1. Identifies tensions in their design (not just lists features)
+2. Articulates WHY they made each key decision
+3. Discusses concrete alternatives they considered and rejected
+4. Acknowledges what their design sacrifices (no design is free)
+5. Relates engineering decisions back to business requirements
+6. Demonstrates awareness of operational complexity vs performance tradeoffs
+7. Shows intellectual honesty about the limitations of their design
+
+A senior candidate proactively brings up tradeoffs without being asked.
+A staff/principal candidate connects tradeoffs to business impact and risk.

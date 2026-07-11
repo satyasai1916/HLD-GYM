@@ -1,0 +1,196 @@
+id: food-delivery
+title: Design a Food Delivery Platform
+difficulty: medium
+tags: [marketplace, real-time, matching, geospatial, payments, notifications]
+statement: |
+  Design a food delivery platform like DoorDash or Uber Eats.
+  The platform connects customers, restaurants, and delivery drivers.
+  Customers browse menus, place orders, and track delivery in real time.
+  Restaurants receive and prepare orders. Drivers pick up and deliver.
+  Scale: 10M orders/day, 500K restaurants, 2M active drivers globally.
+
+expected_topics:
+  step_1:
+    - order flow: who confirms first — restaurant or driver?
+    - estimated delivery time: how calculated and guaranteed?
+    - cancellation: before vs after restaurant accepts
+    - restaurant commission model
+    - how are menus updated (real-time vs eventual)?
+    - scheduled delivery vs ASAP?
+  step_2:
+    - customer: browse restaurants, view menus, place order, track delivery
+    - restaurant: receive order notification, update order status, manage menu
+    - driver: receive pickup notification, navigate to restaurant, deliver to customer
+    - payments: customer pays on order, restaurant and driver paid after delivery
+    - reviews: customer rates restaurant and driver
+  step_3:
+    - order placement < 500ms
+    - ETA accuracy: within 5 minutes of actual delivery time
+    - no lost orders: at-least-once delivery of order notifications
+    - real-time tracking: location updates every 5 seconds
+    - 99.99% availability for order placement (lost orders = lost revenue)
+    - eventual consistency acceptable for menu browsing
+  step_4:
+    - "10M orders/day → ~116 orders/sec average, ~600 orders/sec peak"
+    - "2M drivers * location update every 5s = 400K location writes/sec"
+    - "500K restaurants * avg 50 menu items = 25M menu items"
+    - "storage: 10M orders * 2KB * 365 = ~7TB/year for orders"
+  step_5:
+    - Customer (id, name, address, payment_method, rating)
+    - Restaurant (id, name, location, cuisine, rating, prep_time_avg, is_open)
+    - MenuItem (id, restaurant_id, name, price, description, available)
+    - Order (id, customer_id, restaurant_id, driver_id, items, status, total, placed_at)
+    - OrderItem (order_id, menu_item_id, quantity, price_at_order)
+    - Driver (id, name, location, status, vehicle_type, rating)
+    - Delivery (id, order_id, driver_id, pickup_time, delivery_time, route)
+  step_6:
+    - Customer App / Restaurant App / Driver App → API Gateway
+    - Order Service (order lifecycle state machine)
+    - Restaurant Service (menu management, order dispatch to restaurant)
+    - Driver Matching Service (find nearest driver, dispatch)
+    - Location Service (driver GPS tracking)
+    - Payment Service
+    - Notification Service (push to all three parties)
+  step_7:
+    - Order Service (state machine: placed → confirmed → preparing → ready → picked_up → delivered)
+    - Menu Service (read-heavy, eventually consistent, CDN-cacheable)
+    - Restaurant Dispatch Service (notifies restaurant, waits for confirmation)
+    - Driver Matching Service (geospatial, like ride-sharing)
+    - ETA Service (combines prep time + drive time estimate)
+    - Payment Service (hold payment on order, release on delivery)
+    - Notification Service (multi-channel: push, SMS, in-app)
+  step_8:
+    - "POST /orders {restaurant_id, items[], delivery_address, payment_method_id} → {order_id, eta}"
+    - "POST /orders/{id}/confirm (restaurant) → 200"
+    - "GET /orders/{id}/track → SSE stream {status, driver_lat, driver_lng, eta}"
+    - "PUT /menu-items/{id} {available: false} (restaurant) → 200"
+    - "event: order.placed → restaurant notification"
+    - "event: order.ready → driver dispatch"
+  step_9:
+    - PostgreSQL for orders, customers, payments (ACID, relational)
+    - Redis Geospatial for live driver locations
+    - Elasticsearch for restaurant and menu search (full-text, filters)
+    - Redis pub/sub for live order tracking broadcast
+    - CDN for menu images and static restaurant data
+  step_10:
+    - "customer places order → Order Service creates order (status=placed) → charge payment hold"
+    - "Notification Service pushes to restaurant → restaurant confirms (status=confirmed)"
+    - "restaurant marks ready → Driver Matching Service → GEORADIUS to find drivers"
+    - "driver accepts → status=picked_up → driver location streamed via Redis pub/sub → customer SSE"
+    - "driver marks delivered → status=delivered → release payment hold → notify all parties"
+    - "timeout handlers: restaurant doesn't confirm in 2 min → auto-confirm or cancel"
+  step_11:
+    - restaurant list and menus cached in Redis/CDN (invalidate on menu update)
+    - driver count per zone cached for delivery time estimation
+    - customer's recent orders cached for quick reorder
+    - popular restaurants in a zone pre-fetched for homepage
+  step_12:
+    - restaurant offline mid-order: notify customer, auto-cancel + refund, re-route to next available
+    - driver drops out after pickup: reassign to another driver (rare but must be handled)
+    - payment failure: block order until payment succeeds, do not notify restaurant
+    - idempotency on order creation: client retries must not create duplicate orders
+  step_13:
+    - driver identity verification (license, background check, vehicle registration)
+    - payment hold (not charge) on order — only capture on successful delivery
+    - customer address: treat as PII, restrict access to driver only during active delivery
+    - fraud detection: flag abnormal order patterns (address spoofing, payment fraud)
+  step_14:
+    - metrics: order_completion_rate, avg_delivery_time_p50_p99, driver_utilisation_rate
+    - alert: order_completion_rate drops below 95% (restaurant/driver supply issue)
+    - dashboard: orders per restaurant per hour, driver heatmap by zone, ETA accuracy
+    - trace: full order lifecycle for customer support (dispute resolution)
+  step_15:
+    - three-sided marketplace complexity: optimising for customer, restaurant, and driver simultaneously
+    - restaurant confirmation vs auto-confirm: confirmation improves accuracy but adds latency
+    - driver assignment timing: assign driver when order placed vs when ready (batching vs fast pickup)
+    - dynamic delivery fee vs fixed: dynamic maximises driver supply but reduces customer trust
+    - ghost kitchens (multiple virtual restaurants from one kitchen) need special menu/operations handling
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about three-sided marketplace flow (customer/restaurant/driver)
+      - asks about ETA calculation inputs (prep time + drive time)
+      - asks about cancellation policy
+    passing_threshold: 6.0
+  step_5:
+    weight: 0.06
+    key_signals:
+      - Order entity with status state machine
+      - OrderItem separate from Order (price snapshot at order time)
+      - Driver separate from Delivery
+    passing_threshold: 7.0
+  step_7:
+    weight: 0.09
+    key_signals:
+      - Order Service with state machine
+      - Driver Matching decoupled from Order
+      - ETA Service as separate concern
+      - Notification to all three parties
+    passing_threshold: 7.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - payment hold (not capture) on order placement
+      - timeout handlers for restaurant non-confirmation
+      - idempotency on order creation
+      - driver location streaming to customer
+    passing_threshold: 7.0
+  step_12:
+    weight: 0.07
+    key_signals:
+      - restaurant goes offline mid-order handling
+      - idempotency for order creation retries
+      - payment failure before restaurant notification
+    passing_threshold: 6.0
+  step_15:
+    weight: 0.07
+    key_signals:
+      - three-sided marketplace optimisation tradeoff
+      - driver assignment timing tradeoff (early vs late)
+      - at least two other tradeoffs articulated with business reasoning
+    passing_threshold: 7.0
+
+hidden_interviewer_notes: |
+  This is richer than ride-sharing because of the three-sided marketplace and the
+  asynchronous nature (restaurant prep time adds unpredictability).
+
+  Common failures:
+  - Not handling restaurant confirmation timeout
+  - Capturing payment immediately instead of holding (customer gets charged even if order fails)
+  - Not separating prep time from drive time for ETA
+  - Not handling idempotency on order creation (double-tap creates two orders)
+  - Treating food delivery like ride-sharing (missing the restaurant prep state)
+
+  Senior+ signals:
+  - Driver assignment at "order ready" time, not "order placed" time (reduces driver wait)
+  - Order batching: one driver picks up multiple orders from nearby restaurants
+  - ETA ML model incorporating historical restaurant prep times
+  - Marketplace balance: incentive mechanisms for driver supply in low-density areas
+
+reference_solution:
+  architecture_diagram: |
+    graph TB
+      CustApp-->GW[API Gateway]
+      RestApp-->GW
+      DrvApp-->GW
+      GW-->OS[Order Service]
+      GW-->MS[Menu Service]
+      GW-->LS[Location Service]
+      OS-->DB[(PostgreSQL)]
+      OS-->NS[Notification Service]
+      OS-->DMS[Driver Matching]
+      OS-->PS[Payment Service]
+      MS-->ES[(Elasticsearch)]
+      MS-->CDN[CDN]
+      LS-->RG[(Redis Geo)]
+      DMS-->RG
+      OS-->RP[Redis Pub/Sub]
+      RP-->CustApp
+  key_design_choices:
+    - payment hold (pre-auth) on order, capture only on delivery — customer never charged for failed orders
+    - driver assigned at order_ready event (not order_placed) to minimise driver wait time
+    - idempotency key on POST /orders prevents duplicate orders on retry
+    - restaurant menu cached at CDN — menu changes are eventually consistent (acceptable)
+    - ETA = restaurant.avg_prep_time + routing_api.drive_time_estimate

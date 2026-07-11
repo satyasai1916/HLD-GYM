@@ -1,0 +1,19 @@
+Step 11: Caching
+
+Problem statement:
+{problem_statement}
+
+Candidate's caching strategy:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Identifies what data should be cached (hot data, frequently read)
+2. Chooses the right cache pattern (cache-aside, write-through, write-behind)
+3. Defines TTL strategy appropriate to data freshness requirements
+4. Addresses cache invalidation (hardest problem in CS)
+5. Considers thundering herd protection for popular cache keys
+6. Handles cache warming for new deployments
+7. Sizes the cache appropriately given the data volume estimates

@@ -1,0 +1,18 @@
+Step 4: Scale Estimation
+
+Problem statement:
+{problem_statement}
+
+Candidate's capacity estimates:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Estimates daily/monthly active users and derives QPS
+2. Calculates storage requirements with growth projection
+3. Identifies the read/write ratio and its implications
+4. Estimates peak traffic (typically 2-10x average)
+5. Shows their arithmetic clearly (not just gives numbers)
+6. Uses round numbers appropriately for back-of-envelope

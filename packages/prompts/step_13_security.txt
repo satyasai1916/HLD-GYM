@@ -1,0 +1,19 @@
+Step 13: Security
+
+Problem statement:
+{problem_statement}
+
+Candidate's security design:
+{user_answer}
+
+Key signals to look for:
+{key_signals}
+
+Evaluate how well the candidate:
+1. Addresses authentication (who is the user?) and authorization (what can they do?)
+2. Secures data in transit (TLS) and at rest (encryption)
+3. Handles PII data appropriately (minimisation, masking, deletion)
+4. Implements rate limiting and abuse prevention
+5. Manages secrets and credentials (no hardcoded keys)
+6. Addresses input validation to prevent injection attacks
+7. Considers audit logging for sensitive operations

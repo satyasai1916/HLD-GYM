@@ -1,0 +1,196 @@
+id: ai-agent-platform
+title: Design an AI Agent Orchestration Platform
+difficulty: hard
+tags: [LLM, agents, orchestration, async, tool-use, streaming, distributed-systems]
+statement: |
+  Design a platform that allows users to create and run AI agents.
+  An agent is an LLM combined with a set of tools (web search, code execution, API calls).
+  Agents run autonomously, can spawn sub-agents, and return structured results.
+  Support long-running tasks (up to 10 minutes), streaming intermediate output,
+  human-in-the-loop pause/resume, and full audit trails.
+  Target: 10,000 concurrent agent runs.
+
+expected_topics:
+  step_1:
+    - max agent recursion depth (prevent infinite loops)
+    - tool execution environment (sandboxed? what runtimes supported?)
+    - human-in-the-loop triggers and UX (how is pause surfaced?)
+    - streaming granularity: token-level vs event-level
+    - pricing model (per-token or per-run?)
+    - timeout and cancellation behavior
+  step_2:
+    - create and run an agent with a prompt and tool set
+    - stream intermediate outputs to the client
+    - pause and resume agent execution
+    - view full audit trail of an agent run
+    - spawn sub-agents from within an agent
+  step_3:
+    - long-running tasks: up to 10 minutes per run
+    - exactly-once tool execution (idempotency is critical)
+    - deterministic replay for debugging (audit trail must be complete)
+    - horizontal scalability for agent worker fleet
+    - streaming latency < 500ms from event to client
+    - 10,000 concurrent agent runs at peak
+  step_4:
+    - "10K concurrent runs, avg 5 LLM calls each = 50K LLM calls in flight"
+    - "avg run: 10 tool calls * 2s each + 5 LLM calls * 3s each = 35s active"
+    - "storage: 10K runs/day * 100KB audit log each = 1 GB/day"
+    - "streaming: 10K concurrent SSE connections to Stream Gateway"
+  step_5:
+    - AgentRun (id, user_id, status, config, created_at, completed_at)
+    - AgentStep (run_id, step_number, type: llm_call|tool_call, input, output, timestamp)
+    - Tool (id, name, schema, handler_url)
+    - AgentTemplate (id, name, prompt_template, tools)
+    - CheckpointState (run_id, serialized_state, checkpoint_at)
+  step_6:
+    - API Gateway → Agent Orchestrator → Worker Pool
+    - Stream Gateway for SSE/WebSocket output streaming
+    - Tool Executor Service (sandboxed)
+    - State Store (Redis) for pause/resume checkpoints
+    - Audit Service (append-only event log)
+    - Message queue (Kafka/SQS) between orchestrator and workers
+  step_7:
+    - Agent Orchestrator (manages agent lifecycle, dispatches to workers)
+    - Tool Executor Service (stateless, sandboxed, one container per run)
+    - State Store (checkpoint agent state for pause/resume)
+    - Stream Gateway (SSE/WebSocket to push events to client)
+    - Audit Service (append-only log of every LLM call and tool execution)
+  step_8:
+    - "POST /runs {template_id, input, config} → {run_id, stream_url}"
+    - "GET /runs/{id}/stream → SSE stream of AgentEvent"
+    - "POST /runs/{id}/pause → 200 OK"
+    - "POST /runs/{id}/resume {human_feedback?} → 200 OK"
+    - "GET /runs/{id}/audit → list of AgentStep"
+    - "event: agent.step_completed {run_id, step, output}"
+  step_9:
+    - Redis for checkpoint state (fast read/write, TTL for cleanup)
+    - PostgreSQL for run metadata and user data (relational)
+    - S3 or object store for large audit logs and tool outputs
+    - Kafka for event streaming between components
+    - "Optional: vector DB for agent memory (semantic search over past steps)"
+  step_10:
+    - "run request → enqueue → worker picks up → LLM call → tool dispatch loop"
+    - "tool result → back to LLM → loop until done or max_iterations"
+    - "on pause: serialize agent state to Redis → ack pause → worker releases slot"
+    - "on resume: load state from Redis → re-enqueue → worker continues"
+    - "streaming: worker publishes events to Kafka → Stream Gateway SSE to client"
+    - each tool call uses idempotency key to prevent duplicate execution on retry
+  step_11:
+    - tool schemas cached in Redis (rarely change)
+    - agent template config cached (avoid DB hit per run)
+    - LLM response NOT cached (determinism not required, cost savings minor)
+    - recent run status cached for fast GET /runs/{id} queries
+  step_12:
+    - exactly-once tool execution via idempotency keys stored in Redis
+    - dead-letter queue for stuck agents (exceeded max_iterations or timeout)
+    - worker heartbeat: if worker dies, orchestrator requeues the run
+    - rate limiting per user (max concurrent runs, max tokens/day)
+    - graceful timeout: agent gets "time running out" signal before hard kill
+  step_13:
+    - sandboxed tool execution (gVisor, Firecracker, or container per run)
+    - code execution sandbox: no network access, resource limits (CPU, memory, time)
+    - secret injection via vault (tools never see user credentials directly)
+    - audit log is append-only and tamper-evident
+    - rate limiting per user to prevent cost abuse
+  step_14:
+    - active_runs (gauge) per worker pool
+    - llm_call_latency_p99 by model and provider
+    - tool_execution_latency_p99 by tool type
+    - streaming_lag_ms (event created → client received)
+    - run_completion_rate (success vs timeout vs error)
+    - worker queue depth (leading indicator of capacity issues)
+  step_15:
+    - push vs pull for streaming output (SSE vs polling vs WebSocket)
+    - exactly-once vs at-least-once tool execution tradeoff
+    - state serialization format (JSON vs binary) for checkpoint size vs speed
+    - worker isolation level (shared worker vs dedicated container per run)
+    - sync vs async tool execution (inline vs dispatch-and-wait)
+
+evaluation_rubric:
+  step_1:
+    weight: 0.03
+    key_signals:
+      - asks about recursion/depth limits
+      - asks about sandboxing requirements for code execution
+      - asks about streaming granularity
+      - asks about human-in-the-loop UX
+    passing_threshold: 6.0
+  step_6:
+    weight: 0.10
+    key_signals:
+      - separate streaming path from execution path
+      - state store for pause/resume
+      - message queue between orchestrator and workers
+      - sandboxed tool executor
+    passing_threshold: 7.0
+  step_7:
+    weight: 0.09
+    key_signals:
+      - Agent Orchestrator separate from Tool Executor
+      - Stream Gateway as dedicated component
+      - Audit Service as append-only store
+      - State Store for checkpointing
+    passing_threshold: 7.0
+  step_10:
+    weight: 0.08
+    key_signals:
+      - idempotency keys on tool calls
+      - pause/resume via state serialization
+      - streaming via pub/sub (not direct worker-to-client)
+      - dead letter queue for stuck agents
+    passing_threshold: 6.0
+  step_12:
+    weight: 0.07
+    key_signals:
+      - exactly-once tool execution described
+      - worker failure and requeue mechanism
+      - rate limiting per user
+      - graceful timeout vs hard kill
+    passing_threshold: 7.0
+  step_15:
+    weight: 0.07
+    key_signals:
+      - sandboxing tradeoff (isolation vs overhead)
+      - sync vs async tool execution
+      - state serialization tradeoff
+      - exactly-once vs at-least-once discussed
+    passing_threshold: 7.0
+
+hidden_interviewer_notes: |
+  This is a hard problem. Senior+ signals to look for:
+  - Recognises that agent state must be serializable for pause/resume
+  - Proposes idempotency keys for tool calls (LLM may retry on timeout)
+  - Addresses cost control (max_tokens, max_iterations limits per user)
+  - Discusses sandboxing for code execution (security is non-negotiable)
+  - Considers streaming architecture (event-driven, not polling)
+  - Separates the streaming concern from the execution concern
+
+  Mid-level passing bar: gets service decomposition right, identifies the
+  state management challenge. Does not need to have the full streaming
+  architecture or exactly-once guarantee fully worked out.
+
+  Principal-level signal: connects architectural decisions to cost model,
+  discusses multi-tenancy isolation, and addresses operational complexity
+  of running 10K concurrent sandboxed containers.
+
+reference_solution:
+  architecture_diagram: |
+    graph TB
+      Client-->AG[API Gateway]
+      AG-->OR[Orchestrator]
+      OR-->MQ[Kafka]
+      MQ-->WK[Worker Pool]
+      WK-->LLM[LLM Provider]
+      WK-->TE[Tool Executor]
+      WK-->SS[State Store Redis]
+      WK-->KF[Kafka Events]
+      KF-->SG[Stream Gateway]
+      SG-->|SSE|Client
+      WK-->AU[Audit Service]
+      AU-->S3[(S3 Audit Log)]
+  key_design_choices:
+    - workers are stateless; checkpoint state lives in Redis
+    - tool executor is sandboxed (separate container with no network except allowed APIs)
+    - streaming via Kafka pub/sub, not direct worker → client (decouples scaling)
+    - idempotency key = hash(run_id + step_number + tool_name + input_hash)
+    - pause is implemented as a Redis flag; worker polls between LLM calls
