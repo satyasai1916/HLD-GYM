@@ -5,7 +5,10 @@ import type { Report } from "@hldgym/schemas";
 
 async function getReport(sessionId: string): Promise<Report | null> {
   try {
-    const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+    const base =
+      process.env.API_BASE_URL ??
+      process.env.NEXT_PUBLIC_API_BASE_URL ??
+      "http://localhost:8000";
     const res = await fetch(`${base}/api/v1/sessions/${sessionId}/report`, {
       cache: "no-store",
     });

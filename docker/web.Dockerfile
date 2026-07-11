@@ -2,6 +2,11 @@ FROM node:24-alpine AS builder
 
 WORKDIR /app
 
+# Bake Docker-internal API host into Next rewrites (server-side proxy).
+# Browser still talks to the web app; web proxies to the api service.
+ENV API_BASE_URL=http://api:8000
+ENV NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+
 COPY package.json package-lock.json* ./
 COPY apps/web/ apps/web/
 COPY packages/schemas/ packages/schemas/

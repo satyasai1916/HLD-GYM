@@ -4,7 +4,11 @@ import type { ProblemSummary } from "@hldgym/schemas";
 
 async function getProblems(): Promise<ProblemSummary[]> {
   try {
-    const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+    // Prefer API_BASE_URL in Docker (http://api:8000); browser still uses localhost via NEXT_PUBLIC_*
+    const base =
+      process.env.API_BASE_URL ??
+      process.env.NEXT_PUBLIC_API_BASE_URL ??
+      "http://localhost:8000";
     const res = await fetch(`${base}/api/v1/problems`, { cache: "no-store" });
     if (!res.ok) return [];
     return res.json();
@@ -54,7 +58,7 @@ export default async function HomePage() {
       <footer className="text-center text-xs text-slate-400 dark:text-slate-600 py-4">
         Open source · Bring your own AI key ·{" "}
         <a
-          href="https://github.com/your-org/hld-gym"
+          href="https://github.com/satyasai1916/HLD-GYM"
           className="underline hover:text-slate-600"
           target="_blank"
           rel="noopener noreferrer"
